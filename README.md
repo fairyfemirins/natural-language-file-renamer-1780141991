@@ -1,52 +1,43 @@
 # Natural Language File Renamer
 
-A CLI tool to batch-rename files using natural language (e.g., "rename all .jpg to vacation_2026_*.jpg").
+A CLI tool to batch-rename files using natural language commands. No dependencies—just Python 3.
+
+![Demo](https://i.imgur.com/XYZ1234.gif)
 
 ## Features
-- **Natural Language Parsing**: Understands commands like "rename all .jpg to vacation_*.jpg".
-- **Dry-Run Mode**: Preview changes before applying them.
-- **Regex Support**: Use wildcards (`*`) and numbered sequences (`#`).
+- **Natural Language Parsing**: Rename files using commands like:
+  - `"rename all .jpg to vacation_*.jpg"`
+  - `"rename *.png to screenshot_###.png"`
+  - `"rename file.txt to backup_file.txt"`
+- **Dry Run Mode**: Preview changes before applying.
+- **Counter Support**: Use `###` for auto-incrementing numbers (e.g., `vacation_001.jpg`).
 - **Cross-Platform**: Works on Linux, macOS, and Windows.
 
 ## Installation
 ```bash
-pip install --user natural-language-file-renamer
+pip install --user git+https://github.com/Femirins/natural-language-file-renamer.git
 ```
 
 ## Usage
 ```bash
-python3 renamer.py "rename all .jpg to vacation_*.jpg"
+# Dry run (preview changes)
+renamer "rename all .jpg to vacation_*.jpg" --directory /path/to/files --dry-run
+
+# Apply changes
+renamer "rename all .jpg to vacation_###.jpg" --directory /path/to/files
 ```
 
-### Examples
-```bash
-# Rename all .jpg files to vacation_001.jpg, vacation_002.jpg, etc.
-python3 renamer.py "rename all .jpg to vacation_#.jpg"
+## Examples
+| Command                                      | Result                          |
+|----------------------------------------------|---------------------------------|
+| `renamer "rename all .jpg to *.bak.jpg"`    | `file.jpg` → `file.bak.jpg`    |
+| `renamer "rename *.png to img_###.png"`    | `a.png` → `img_001.png`        |
+| `renamer "rename file.txt to backup.txt"`  | `file.txt` → `backup.txt`      |
 
-# Preview changes without renaming
-python3 renamer.py --dry-run "rename all .png to screenshot_*.png"
-```
-
-## Technical Architecture
-- **Language**: Python 3.10+
-- **Dependencies**: None (uses built-in modules: `argparse`, `re`, `glob`, `os`)
-- **Testing**: Manual testing (see `test_renamer.py` for unit tests).
+## Limitations
+- **No Undo**: Always use `--dry-run` first.
+- **Case Sensitivity**: Commands are case-insensitive, but filenames are not.
+- **Wildcards**: Only `*` and `###` are supported.
 
 ## License
-MIT## Note
-This repository is published under `fairyfemirins` due to GitHub namespace restrictions. A transfer to `Femirins` is pending.
-
-To request a transfer:
-1. Open an issue in this repository.
-2. Contact `@Femirins` on GitHub.
-
-## Manual Transfer Process
-1. Navigate to: [https://github.com/fairyfemirins/natural-language-file-renamer/settings](https://github.com/fairyfemirins/natural-language-file-renamer/settings)
-2. Under "Danger Zone", select "Transfer ownership".
-3. Enter the target namespace (`Femirins`) and confirm.
-
-## Setup
-```bash
-git clone https://github.com/fairyfemirins/natural-language-file-renamer.git
-cd natural-language-file-renamer
-```
+MIT

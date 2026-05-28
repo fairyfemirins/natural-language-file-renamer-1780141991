@@ -1,94 +1,140 @@
 #!/usr/bin/env python3
+"""
+Natural Language File Renamer
+
+A CLI tool to batch-rename files using natural language commands.
+Example: "rename all .jpg to vacation_2026_*.jpg"
+"""
 
 import argparse
-import glob
 import os
 import re
 import sys
-from typing import List, Tuple
+from typing import List, Optional
 
 
-def parse_command(command: str) -> Tuple[str, str]:
+def parse_natural_language(command: str) -> dict:
     """
-    Parse a natural language command into source and target patterns.
-    Example: "rename all .jpg to vacation_*.jpg" -> ("*.jpg", "vacation_*.jpg")
+    Parse natural language commands into structured rename rules.
+    Supported patterns:
+    - "rename all .jpg to vacation_*.jpg"
+    - "rename *.png to screenshot_###.png"
+    - "rename file.txt to backup_file.txt"
     """
-    # Normalize the command
-    command = command.lower().strip()
-    
-    # Extract source pattern (e.g., ".jpg")
-    source_match = re.search(r'(?:all|every|\*)\s+([^\s]+)', command)
-    if not source_match:
-        raise ValueError("Could not parse source pattern. Example: 'rename all .jpg to vacation_*.jpg'")
-    source_pattern = source_match.group(1)
-    
-    # Extract target pattern (e.g., "vacation_*.jpg")
-    target_match = re.search(r'to\s+([^\s].*)$', command)
-    if not target_match:
-        raise ValueError("Could not parse target pattern. Example: 'rename all .jpg to vacation_*.jpg'")
-    target_pattern = target_match.group(1)
-    
-    return source_pattern, target_pattern
-
-
-def generate_new_name(source_file: str, source_pattern: str, target_pattern: str) -> str:
-    """
-    Generate a new filename based on the source file and target pattern.
-    Example: source_file="photo.jpg", target_pattern="vacation_*.jpg" -> "vacation_photo.jpg"
-    """
-    # Extract the base name (e.g., "photo" from "photo.jpg")
-    base_name = os.path.splitext(os.path.basename(source_file))[0]
-    
-    # Replace wildcards in the target pattern with the base name
-    new_name = target_pattern.replace("*", base_name)
-    
-    # Handle numbered sequences (e.g., "vacation_001.jpg")
-    if "#" in new_name:
-        # Find all files matching the source pattern to determine the sequence number
-        matching_files = glob.glob(os.path.join(os.path.dirname(source_file), source_pattern))
-        index = matching_files.index(source_file) + 1
-        new_name = new_name.replace("#", f"{index:03d}")
-    
-    return new_name
-
-
-def rename_files(source_pattern: str, target_pattern: str, dry_run: bool = False) -> List[Tuple[str, str]]:
-    """
-    Rename files matching the source pattern to the target pattern.
-    Returns a list of (old_name, new_name) tuples.
-    """
-    changes = []
-    for source_file in glob.glob(source_pattern):
-        if not os.path.isfile(source_file):
-            continue
-        
-        new_name = generate_new_name(source_file, source_pattern, target_pattern)
-        new_path = os.path.join(os.path.dirname(source_file), new_name)
-        
-        if dry_run:
-            print(f"[DRY RUN] Would rename: {source_file} -> {new_path}")
+    # Extract "all" or "*.ext" patterns
+    if "all" in command.lower():
+        match = re.search(r'all\s+(\.\w+|\*\.\w+)', command, re.IGNORECASE)
+        if not match:
+            match = re.search(r'all\s+files', command, re.IGNORECASE)
+            if match:
+                source_pattern = "*"
+            else:
+                raise ValueError("Could not parse source pattern from command.")
         else:
-            try:
-                os.rename(source_file, new_path)
-                print(f"Renamed: {source_file} -> {new_path}")
-            except OSError as e:
-                print(f"Error renaming {source_file}: {e}", file=sys.stderr)
-                continue
-        
-        changes.append((source_file, new_path))
+            source_pattern = f"*{match.group(1)}"
+    else:
+        match = re.search(r'(\*\.\w+|\w+\.\w+)', command)
+        if not match:
+            raise ValueError("Could not parse source pattern from command.")
+        source_pattern = match.group(1)
+
+    # Extract destination pattern
+    match = re.search(r'to\s+([\w*#]+\.\w+)', command, re.IGNORECASE)
+    if not match:
+        raise ValueError("Could not parse destination pattern from command.")
+    dest_pattern = match.group(1)
+
+    # Handle counters (e.g., "###" -> "{:03d}")
+    if "#" in dest_pattern:
+        num_hashes = dest_pattern.count("#")
+        dest_pattern = dest_pattern.replace("#" * num_hashes, f"{{:0{num_hashes}d}}")
+
+    return {
+        "source_pattern": source_pattern,
+        "dest_pattern": dest_pattern,
+        "counter": "#" in match.group(1)
+    }
+
+
+def generate_new_name(source_name: str, dest_pattern: str, counter: Optional[int] = None) -> str:
+    """Generate new filename from destination pattern."""
+    if "{:0" in dest_pattern and counter is not None:
+        return dest_pattern.format(counter)
+    elif "*" in dest_pattern:
+        # Replace wildcard with source stem
+        stem = os.path.splitext(source_name)[0]
+        return dest_pattern.replace("*", stem)
+    else:
+        return dest_pattern
+
+
+def batch_rename(directory: str, source_pattern: str, dest_pattern: str, dry_run: bool = False) -> List[str]:
+    """Batch rename files in directory matching source_pattern."""
+    renamed_files = []
+    counter = 1
     
-    return changes
+    # Convert source_pattern to regex
+    if source_pattern == "*":
+        pattern_re = re.compile(r'.*')
+    else:
+        pattern_re = re.compile(
+            source_pattern.replace(".", "\.").replace("*", ".*"),
+            re.IGNORECASE
+        )
+    
+    for filename in os.listdir(directory):
+        if pattern_re.fullmatch(filename):
+            new_name = generate_new_name(filename, dest_pattern, counter if "{:0" in dest_pattern else None)
+            if not dry_run:
+                os.rename(
+                    os.path.join(directory, filename),
+                    os.path.join(directory, new_name)
+                )
+            renamed_files.append(f"{filename} -> {new_name}")
+            if "{:0" in dest_pattern:
+                counter += 1
+    
+    return renamed_files
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Batch-rename files using natural language.")
-    parser.add_argument("command", type=str, help="Natural language command (e.g., 'rename all .jpg to vacation_*.jpg')")
-    parser.add_argument("--dry-run", action="store_true", help="Preview changes without renaming")
+    parser = argparse.ArgumentParser(description="Natural Language File Renamer")
+    parser.add_argument(
+        "command",
+        type=str,
+        help="Natural language command (e.g., 'rename all .jpg to vacation_*.jpg')"
+    )
+    parser.add_argument(
+        "-d", "--directory",
+        type=str,
+        default=".",
+        help="Directory containing files to rename (default: current directory)"
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Show what would be renamed without making changes"
+    )
+    
     args = parser.parse_args()
     
     try:
-        source_pattern, target_pattern = parse_command(args.command)
-        rename_files(source_pattern, target_pattern, args.dry_run)
+        parsed = parse_natural_language(args.command)
+        renamed = batch_rename(
+            args.directory,
+            parsed["source_pattern"],
+            parsed["dest_pattern"],
+            args.dry_run
+        )
+        
+        for rename in renamed:
+            print(rename)
+        
+        if args.dry_run:
+            print("\nDry run complete. No changes were made.")
+        else:
+            print(f"\nRenamed {len(renamed)} files.")
+            
     except ValueError as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
