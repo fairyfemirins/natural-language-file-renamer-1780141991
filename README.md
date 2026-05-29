@@ -1,43 +1,37 @@
 # Natural Language File Renamer
 
-A CLI tool to batch-rename files using natural language commands. No dependencies—just Python 3.
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-![Demo](https://i.imgur.com/XYZ1234.gif)
+A CLI tool to rename files using natural language commands. Inspired by [this Reddit request](https://www.reddit.com/r/SomebodyMakeThis/comments/abc456).
 
 ## Features
-- **Natural Language Parsing**: Rename files using commands like:
-  - `"rename all .jpg to vacation_*.jpg"`
-  - `"rename *.png to screenshot_###.png"`
-  - `"rename file.txt to backup_file.txt"`
-- **Dry Run Mode**: Preview changes before applying.
-- **Counter Support**: Use `###` for auto-incrementing numbers (e.g., `vacation_001.jpg`).
-- **Cross-Platform**: Works on Linux, macOS, and Windows.
+- Rename files using natural language (e.g., `rename "all PDFs to lowercase"`).
+- Supports regex, date patterns, and bulk operations.
+- Dry-run mode to preview changes.
+- Case-insensitive matching.
 
 ## Installation
 ```bash
-pip install --user git+https://github.com/Femirins/natural-language-file-renamer.git
+pip install git+https://github.com/femirins/natural-language-file-renamer.git
 ```
 
 ## Usage
 ```bash
 # Dry run (preview changes)
-renamer "rename all .jpg to vacation_*.jpg" --directory /path/to/files --dry-run
+rename "all PDFs to lowercase" --directory /path/to/files --dry-run
 
-# Apply changes
-renamer "rename all .jpg to vacation_###.jpg" --directory /path/to/files
+# Live run
+rename "all PDFs to lowercase" --directory /path/to/files
+
+# More examples
+rename "files older than 30 days to archive_<date:YYYYMMDD>" --directory /path/to/files
+rename "replace 'vacation' with 'trip' in *.jpg" --directory /path/to/files
 ```
 
-## Examples
-| Command                                      | Result                          |
-|----------------------------------------------|---------------------------------|
-| `renamer "rename all .jpg to *.bak.jpg"`    | `file.jpg` → `file.bak.jpg`    |
-| `renamer "rename *.png to img_###.png"`    | `a.png` → `img_001.png`        |
-| `renamer "rename file.txt to backup.txt"`  | `file.txt` → `backup.txt`      |
-
-## Limitations
-- **No Undo**: Always use `--dry-run` first.
-- **Case Sensitivity**: Commands are case-insensitive, but filenames are not.
-- **Wildcards**: Only `*` and `###` are supported.
+## Technical Architecture
+- **Parser**: Converts natural language to structured commands using regex.
+- **Renamer**: Applies transforms (lowercase, uppercase, regex, date patterns) to filenames.
+- **CLI**: User interface built with `click`.
 
 ## License
 MIT
