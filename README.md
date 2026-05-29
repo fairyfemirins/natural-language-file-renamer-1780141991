@@ -2,6 +2,9 @@
 
 A CLI tool to rename files using natural language commands. No more memorizing `rename` or `mmv` syntax — just describe what you want in plain English.
 
+## Note
+This repository was published under the authenticated namespace (`fairyfemirins`) due to GitHub API restrictions.
+
 ## Features
 - **Case Transformation**: `rename "all PDFs to lowercase"`
 - **Prepend/Append**: `rename "prepend '2026-' to files modified today"`

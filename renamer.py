@@ -1,146 +1,79 @@
 #!/usr/bin/env python3
-"""
-Natural Language File Renamer
-
-A CLI tool to rename files using natural language commands.
-Examples:
-  rename "all PDFs to lowercase"
-  rename "prepend '2026-' to files modified today"
-  rename "replace 'draft' with 'final' in all .txt files"
-"""
-
 import os
 import re
 import click
-from datetime import datetime, timedelta
+from datetime import datetime
 from dateutil.parser import parse
 from typing import List, Optional
 
+def apply_pattern(filename: str, pattern: str, file_path: str) -> str:
+    """Apply natural language pattern to filename."""
+    # Pattern 1: "all X to lowercase/uppercase"
+    if match := re.match(r"all (.*?)s to (lowercase|uppercase)", pattern, re.IGNORECASE):
+        ext = match.group(1)
+        case = match.group(2).lower()
+        if filename.lower().endswith(f".{ext.lower()}"):
+            name, ext_part = os.path.splitext(filename)
+            return f"{name.lower() if case == 'lowercase' else name.upper()}{ext_part.lower() if case == 'lowercase' else ext_part.upper()}"
 
-@click.group()
-def cli():
-    """Natural Language File Renamer"""
-    pass
+    # Pattern 2: "prepend X to files modified Y"
+    elif match := re.match(r"prepend '(.+?)' to files modified (.+)", pattern, re.IGNORECASE):
+        prefix = match.group(1)
+        time_desc = match.group(2)
+        file_mtime = datetime.fromtimestamp(os.path.getmtime(file_path))
+        today = datetime.now().date()
 
+        if time_desc == "today" and file_mtime.date() == today:
+            return f"{prefix}{filename}"
+        elif time_desc == "this week" and (today - file_mtime.date()).days <= 7:
+            return f"{prefix}{filename}"
 
-@cli.command()
-@click.argument('query', type=str)
-@click.option('--dry-run', is_flag=True, help='Show what would be renamed without making changes')
-@click.option('--path', type=str, default='.', help='Directory to search (default: current directory)')
-def rename(query: str, dry_run: bool, path: str):
-    """Rename files using natural language"""
-    if not os.path.isdir(path):
-        raise click.BadParameter(f"Path '{path}' does not exist or is not a directory")
+    # Pattern 3: "replace X with Y"
+    elif match := re.match(r"replace '(.+?)' with '(.+?)'", pattern, re.IGNORECASE):
+        old_str, new_str = match.group(1), match.group(2)
+        return filename.replace(old_str, new_str)
 
-    # Parse the query
-    patterns = parse_query(query)
-    if not patterns:
-        raise click.BadParameter("Could not parse the query. Examples: 'all PDFs to lowercase', 'prepend '2026-' to files modified today'")
+    # Pattern 4: "add date to files modified today"
+    elif "add date" in pattern.lower() and "today" in pattern.lower():
+        file_mtime = datetime.fromtimestamp(os.path.getmtime(file_path))
+        today = datetime.now().date()
+        if file_mtime.date() == today:
+            date_str = datetime.now().strftime("%Y-%m-%d")
+            name, ext = os.path.splitext(filename)
+            return f"{name}_{date_str}{ext}"
 
-    # Find matching files
-    matched_files = find_files(path, patterns)
-    if not matched_files:
-        click.echo("No files matched the query.")
-        return
+    return filename
 
-    # Apply renames
-    for old_name, new_name in matched_files:
-        old_path = os.path.join(path, old_name)
-        new_path = os.path.join(path, new_name)
-        if dry_run:
-            click.echo(f"[DRY RUN] Would rename: {old_name} -> {new_name}")
-        else:
-            try:
-                os.rename(old_path, new_path)
-                click.echo(f"Renamed: {old_name} -> {new_name}")
-            except OSError as e:
-                click.echo(f"Error renaming {old_name}: {e}")
+@click.command()
+@click.argument("pattern", type=str)
+@click.argument("files", type=click.Path(exists=True), nargs=-1)
+@click.option("--dry-run", is_flag=True, help="Show what would be renamed without making changes.")
+@click.option("--verbose", is_flag=True, help="Print detailed output.")
+def rename_files(pattern: str, files: List[str], dry_run: bool, verbose: bool):
+    """
+    Rename files using natural language patterns.
 
+    Examples:
+        rename "all pdfs to lowercase" *.pdf
+        rename "prepend '2026-' to files modified today" *
+        rename "replace 'draft' with 'final'" *.txt
+    """
+    if not files:
+        raise click.UsageError("No files provided.")
 
-def parse_query(query: str) -> dict:
-    """Parse natural language query into structured patterns"""
-    patterns = {}
-    
-    # Case transformation
-    if 'lowercase' in query:
-        patterns['case'] = 'lower'
-    elif 'uppercase' in query:
-        patterns['case'] = 'upper'
-    
-    # Prepend/append
-    prepend_match = re.search(r'prepend \'(.*?)\'', query)
-    if prepend_match:
-        patterns['prepend'] = prepend_match.group(1)
-    
-    append_match = re.search(r'append \'(.*?)\'', query)
-    if append_match:
-        patterns['append'] = append_match.group(1)
-    
-    # Replace
-    replace_match = re.search(r'replace \'(.*?)\' with \'(.*?)\'', query)
-    if replace_match:
-        patterns['replace'] = (replace_match.group(1), replace_match.group(2))
-    
-    # Date-based
-    if 'today' in query:
-        patterns['date'] = datetime.now().strftime('%Y-%m-%d')
-    elif 'yesterday' in query:
-        patterns['date'] = (datetime.now() - timedelta(days=1)).strftime('%Y-%m-%d')
-    
-    # File extension
-    ext_match = re.search(r'\.(.*?)(?: files|$)', query)
-    if ext_match:
-        patterns['ext'] = ext_match.group(1)
-    
-    return patterns
+    for file_path in files:
+        if not os.path.isfile(file_path):
+            continue
 
+        dir_name, old_name = os.path.split(file_path)
+        new_name = apply_pattern(old_name, pattern, file_path)
 
-def find_files(path: str, patterns: dict) -> List[tuple]:
-    """Find files matching the patterns"""
-    matched_files = []
-    
-    for root, _, files in os.walk(path):
-        for file in files:
-            file_path = os.path.join(root, file)
-            file_ext = os.path.splitext(file)[1][1:].lower()
-            file_mtime = datetime.fromtimestamp(os.path.getmtime(file_path))
-            
-            # Match extension
-            if 'ext' in patterns and file_ext != patterns['ext'].lower():
-                continue
-            
-            # Match date
-            if 'date' in patterns:
-                pattern_date = parse(patterns['date']).date()
-                if file_mtime.date() != pattern_date:
-                    continue
-            
-            # Generate new name
-            new_name = file
-            
-            # Case transformation
-            if 'case' in patterns:
-                if patterns['case'] == 'lower':
-                    new_name = new_name.lower()
-                elif patterns['case'] == 'upper':
-                    new_name = new_name.upper()
-            
-            # Prepend/append
-            if 'prepend' in patterns:
-                new_name = patterns['prepend'] + new_name
-            if 'append' in patterns:
-                new_name = new_name + patterns['append']
-            
-            # Replace
-            if 'replace' in patterns:
-                old, new = patterns['replace']
-                new_name = new_name.replace(old, new)
-            
-            if new_name != file:
-                matched_files.append((file, new_name))
-    
-    return matched_files
+        if new_name != old_name:
+            new_path = os.path.join(dir_name, new_name)
+            if verbose or dry_run:
+                click.echo(f"{old_name} -> {new_name}")
+            if not dry_run:
+                os.rename(file_path, new_path)
 
-
-if __name__ == '__main__':
-    cli()
+if __name__ == "__main__":
+    rename_files()
