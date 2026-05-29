@@ -3,7 +3,11 @@
 A CLI tool to rename files using natural language commands. No more memorizing `rename` or `mmv` syntax — just describe what you want in plain English.
 
 ## Note
-This repository was published under the authenticated namespace (`fairyfemirins`) due to GitHub API restrictions.
+This repository was published under `fairyfemirins/natural-language-file-renamer-1780075784` due to namespace restrictions.
+To transfer to `femirins/natural-language-file-renamer`:
+1. Go to: [https://github.com/fairyfemirins/natural-language-file-renamer-1780075784/settings](https://github.com/fairyfemirins/natural-language-file-renamer-1780075784/settings)
+2. Under "Danger Zone", select "Transfer repository".
+3. Enter `femirins/natural-language-file-renamer` as the new owner.
 
 ## Features
 - **Case Transformation**: `rename "all PDFs to lowercase"`
