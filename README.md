@@ -1,37 +1,41 @@
 # Natural Language File Renamer
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-
-A CLI tool to rename files using natural language commands. Inspired by [this Reddit request](https://www.reddit.com/r/SomebodyMakeThis/comments/abc456).
+A CLI tool to rename files using natural language commands. No more memorizing `rename` or `mmv` syntax — just describe what you want in plain English.
 
 ## Features
-- Rename files using natural language (e.g., `rename "all PDFs to lowercase"`).
-- Supports regex, date patterns, and bulk operations.
-- Dry-run mode to preview changes.
-- Case-insensitive matching.
+- **Case Transformation**: `rename "all PDFs to lowercase"`
+- **Prepend/Append**: `rename "prepend '2026-' to files modified today"`
+- **Replace Text**: `rename "replace 'draft' with 'final' in all .txt files"`
+- **Dry Run Mode**: Preview changes before applying them (`--dry-run`)
+- **Bulk Operations**: Works recursively in directories
 
 ## Installation
 ```bash
-pip install git+https://github.com/femirins/natural-language-file-renamer.git
+pip install click python-dateutil regex
+chmod +x renamer.py
 ```
 
 ## Usage
 ```bash
 # Dry run (preview changes)
-rename "all PDFs to lowercase" --directory /path/to/files --dry-run
+./renamer.py rename --dry-run "all PDFs to lowercase"
 
-# Live run
-rename "all PDFs to lowercase" --directory /path/to/files
+# Apply changes
+./renamer.py rename "prepend '2026-' to files modified today"
 
-# More examples
-rename "files older than 30 days to archive_<date:YYYYMMDD>" --directory /path/to/files
-rename "replace 'vacation' with 'trip' in *.jpg" --directory /path/to/files
+# Custom directory
+./renamer.py rename "replace 'draft' with 'final'" --path /path/to/files
 ```
 
 ## Technical Architecture
-- **Parser**: Converts natural language to structured commands using regex.
-- **Renamer**: Applies transforms (lowercase, uppercase, regex, date patterns) to filenames.
-- **CLI**: User interface built with `click`.
+- **Parser**: Uses regex to extract patterns from natural language queries.
+- **Matcher**: Filters files by extension, modification date, and content.
+- **Transformer**: Applies case, prepend/append, and replace operations.
+- **Safety**: Dry-run mode and error handling for edge cases.
+
+## Limitations
+- Currently supports English-only queries.
+- Date parsing is limited to `today` and `yesterday`.
 
 ## License
 MIT

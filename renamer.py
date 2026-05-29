@@ -2,143 +2,145 @@
 """
 Natural Language File Renamer
 
-A CLI tool to batch-rename files using natural language commands.
-Example: "rename all .jpg to vacation_2026_*.jpg"
+A CLI tool to rename files using natural language commands.
+Examples:
+  rename "all PDFs to lowercase"
+  rename "prepend '2026-' to files modified today"
+  rename "replace 'draft' with 'final' in all .txt files"
 """
 
-import argparse
 import os
 import re
-import sys
+import click
+from datetime import datetime, timedelta
+from dateutil.parser import parse
 from typing import List, Optional
 
 
-def parse_natural_language(command: str) -> dict:
-    """
-    Parse natural language commands into structured rename rules.
-    Supported patterns:
-    - "rename all .jpg to vacation_*.jpg"
-    - "rename *.png to screenshot_###.png"
-    - "rename file.txt to backup_file.txt"
-    """
-    # Extract "all" or "*.ext" patterns
-    if "all" in command.lower():
-        match = re.search(r'all\s+(\.\w+|\*\.\w+)', command, re.IGNORECASE)
-        if not match:
-            match = re.search(r'all\s+files', command, re.IGNORECASE)
-            if match:
-                source_pattern = "*"
-            else:
-                raise ValueError("Could not parse source pattern from command.")
+@click.group()
+def cli():
+    """Natural Language File Renamer"""
+    pass
+
+
+@cli.command()
+@click.argument('query', type=str)
+@click.option('--dry-run', is_flag=True, help='Show what would be renamed without making changes')
+@click.option('--path', type=str, default='.', help='Directory to search (default: current directory)')
+def rename(query: str, dry_run: bool, path: str):
+    """Rename files using natural language"""
+    if not os.path.isdir(path):
+        raise click.BadParameter(f"Path '{path}' does not exist or is not a directory")
+
+    # Parse the query
+    patterns = parse_query(query)
+    if not patterns:
+        raise click.BadParameter("Could not parse the query. Examples: 'all PDFs to lowercase', 'prepend '2026-' to files modified today'")
+
+    # Find matching files
+    matched_files = find_files(path, patterns)
+    if not matched_files:
+        click.echo("No files matched the query.")
+        return
+
+    # Apply renames
+    for old_name, new_name in matched_files:
+        old_path = os.path.join(path, old_name)
+        new_path = os.path.join(path, new_name)
+        if dry_run:
+            click.echo(f"[DRY RUN] Would rename: {old_name} -> {new_name}")
         else:
-            source_pattern = f"*{match.group(1)}"
-    else:
-        match = re.search(r'(\*\.\w+|\w+\.\w+)', command)
-        if not match:
-            raise ValueError("Could not parse source pattern from command.")
-        source_pattern = match.group(1)
-
-    # Extract destination pattern
-    match = re.search(r'to\s+([\w*#]+\.\w+)', command, re.IGNORECASE)
-    if not match:
-        raise ValueError("Could not parse destination pattern from command.")
-    dest_pattern = match.group(1)
-
-    # Handle counters (e.g., "###" -> "{:03d}")
-    if "#" in dest_pattern:
-        num_hashes = dest_pattern.count("#")
-        dest_pattern = dest_pattern.replace("#" * num_hashes, f"{{:0{num_hashes}d}}")
-
-    return {
-        "source_pattern": source_pattern,
-        "dest_pattern": dest_pattern,
-        "counter": "#" in match.group(1)
-    }
+            try:
+                os.rename(old_path, new_path)
+                click.echo(f"Renamed: {old_name} -> {new_name}")
+            except OSError as e:
+                click.echo(f"Error renaming {old_name}: {e}")
 
 
-def generate_new_name(source_name: str, dest_pattern: str, counter: Optional[int] = None) -> str:
-    """Generate new filename from destination pattern."""
-    if "{:0" in dest_pattern and counter is not None:
-        return dest_pattern.format(counter)
-    elif "*" in dest_pattern:
-        # Replace wildcard with source stem
-        stem = os.path.splitext(source_name)[0]
-        return dest_pattern.replace("*", stem)
-    else:
-        return dest_pattern
-
-
-def batch_rename(directory: str, source_pattern: str, dest_pattern: str, dry_run: bool = False) -> List[str]:
-    """Batch rename files in directory matching source_pattern."""
-    renamed_files = []
-    counter = 1
+def parse_query(query: str) -> dict:
+    """Parse natural language query into structured patterns"""
+    patterns = {}
     
-    # Convert source_pattern to regex
-    if source_pattern == "*":
-        pattern_re = re.compile(r'.*')
-    else:
-        pattern_re = re.compile(
-            source_pattern.replace(".", "\.").replace("*", ".*"),
-            re.IGNORECASE
-        )
+    # Case transformation
+    if 'lowercase' in query:
+        patterns['case'] = 'lower'
+    elif 'uppercase' in query:
+        patterns['case'] = 'upper'
     
-    for filename in os.listdir(directory):
-        if pattern_re.fullmatch(filename):
-            new_name = generate_new_name(filename, dest_pattern, counter if "{:0" in dest_pattern else None)
-            if not dry_run:
-                os.rename(
-                    os.path.join(directory, filename),
-                    os.path.join(directory, new_name)
-                )
-            renamed_files.append(f"{filename} -> {new_name}")
-            if "{:0" in dest_pattern:
-                counter += 1
+    # Prepend/append
+    prepend_match = re.search(r'prepend \'(.*?)\'', query)
+    if prepend_match:
+        patterns['prepend'] = prepend_match.group(1)
     
-    return renamed_files
+    append_match = re.search(r'append \'(.*?)\'', query)
+    if append_match:
+        patterns['append'] = append_match.group(1)
+    
+    # Replace
+    replace_match = re.search(r'replace \'(.*?)\' with \'(.*?)\'', query)
+    if replace_match:
+        patterns['replace'] = (replace_match.group(1), replace_match.group(2))
+    
+    # Date-based
+    if 'today' in query:
+        patterns['date'] = datetime.now().strftime('%Y-%m-%d')
+    elif 'yesterday' in query:
+        patterns['date'] = (datetime.now() - timedelta(days=1)).strftime('%Y-%m-%d')
+    
+    # File extension
+    ext_match = re.search(r'\.(.*?)(?: files|$)', query)
+    if ext_match:
+        patterns['ext'] = ext_match.group(1)
+    
+    return patterns
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Natural Language File Renamer")
-    parser.add_argument(
-        "command",
-        type=str,
-        help="Natural language command (e.g., 'rename all .jpg to vacation_*.jpg')"
-    )
-    parser.add_argument(
-        "-d", "--directory",
-        type=str,
-        default=".",
-        help="Directory containing files to rename (default: current directory)"
-    )
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Show what would be renamed without making changes"
-    )
+def find_files(path: str, patterns: dict) -> List[tuple]:
+    """Find files matching the patterns"""
+    matched_files = []
     
-    args = parser.parse_args()
-    
-    try:
-        parsed = parse_natural_language(args.command)
-        renamed = batch_rename(
-            args.directory,
-            parsed["source_pattern"],
-            parsed["dest_pattern"],
-            args.dry_run
-        )
-        
-        for rename in renamed:
-            print(rename)
-        
-        if args.dry_run:
-            print("\nDry run complete. No changes were made.")
-        else:
-            print(f"\nRenamed {len(renamed)} files.")
+    for root, _, files in os.walk(path):
+        for file in files:
+            file_path = os.path.join(root, file)
+            file_ext = os.path.splitext(file)[1][1:].lower()
+            file_mtime = datetime.fromtimestamp(os.path.getmtime(file_path))
             
-    except ValueError as e:
-        print(f"Error: {e}", file=sys.stderr)
-        sys.exit(1)
+            # Match extension
+            if 'ext' in patterns and file_ext != patterns['ext'].lower():
+                continue
+            
+            # Match date
+            if 'date' in patterns:
+                pattern_date = parse(patterns['date']).date()
+                if file_mtime.date() != pattern_date:
+                    continue
+            
+            # Generate new name
+            new_name = file
+            
+            # Case transformation
+            if 'case' in patterns:
+                if patterns['case'] == 'lower':
+                    new_name = new_name.lower()
+                elif patterns['case'] == 'upper':
+                    new_name = new_name.upper()
+            
+            # Prepend/append
+            if 'prepend' in patterns:
+                new_name = patterns['prepend'] + new_name
+            if 'append' in patterns:
+                new_name = new_name + patterns['append']
+            
+            # Replace
+            if 'replace' in patterns:
+                old, new = patterns['replace']
+                new_name = new_name.replace(old, new)
+            
+            if new_name != file:
+                matched_files.append((file, new_name))
+    
+    return matched_files
 
 
-if __name__ == "__main__":
-    main()
+if __name__ == '__main__':
+    cli()
