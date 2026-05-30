@@ -1,48 +1,49 @@
-# Natural Language File Renamer
+# Natural Language File Renamer (nlrename)
 
-A CLI tool to rename files using natural language commands. No more memorizing `rename` or `mmv` syntax — just describe what you want in plain English.
-
-## Note
-This repository was published under `fairyfemirins/natural-language-file-renamer-1780075784` due to namespace restrictions.
-To transfer to `femirins/natural-language-file-renamer`:
-1. Go to: [https://github.com/fairyfemirins/natural-language-file-renamer-1780075784/settings](https://github.com/fairyfemirins/natural-language-file-renamer-1780075784/settings)
-2. Under "Danger Zone", select "Transfer repository".
-3. Enter `femirins/natural-language-file-renamer` as the new owner.
+A CLI tool to rename files using natural language patterns.
 
 ## Features
-- **Case Transformation**: `rename "all PDFs to lowercase"`
-- **Prepend/Append**: `rename "prepend '2026-' to files modified today"`
-- **Replace Text**: `rename "replace 'draft' with 'final' in all .txt files"`
-- **Dry Run Mode**: Preview changes before applying them (`--dry-run`)
-- **Bulk Operations**: Works recursively in directories
+- Rename files using natural language (e.g., `"all PDFs to lowercase"`).
+- Add today's date to filenames (e.g., `"add today's date to all files"`).
+- Replace substrings in filenames (e.g., `"replace 'draft' with 'final'"`).
+- Dry-run mode for previewing changes.
 
 ## Installation
 ```bash
-pip install click python-dateutil regex
-chmod +x renamer.py
+pip install click python-dateutil
 ```
 
 ## Usage
 ```bash
-# Dry run (preview changes)
-./renamer.py rename --dry-run "all PDFs to lowercase"
+# Rename all PDFs to lowercase
+nlrename "all PDFs to lowercase" /path/to/files
 
-# Apply changes
-./renamer.py rename "prepend '2026-' to files modified today"
+# Add today's date to all files
+nlrename "add today's date to all files" /path/to/files
 
-# Custom directory
-./renamer.py rename "replace 'draft' with 'final'" --path /path/to/files
+# Replace 'draft' with 'final' in all filenames
+nlrename "replace draft with final" /path/to/files
+
+# Dry-run (preview changes)
+nlrename "replace draft with final" /path/to/files --dry-run
+```
+
+## Examples
+```bash
+$ touch {DRAFT_report.pdf,FINAL_notes.txt}
+$ nlrename "replace DRAFT with final" ./
+Renamed: DRAFT_report.pdf -> final_report.pdf
 ```
 
 ## Technical Architecture
-- **Parser**: Uses regex to extract patterns from natural language queries.
-- **Matcher**: Filters files by extension, modification date, and content.
-- **Transformer**: Applies case, prepend/append, and replace operations.
-- **Safety**: Dry-run mode and error handling for edge cases.
+- **Language**: Python 3.11+
+- **Dependencies**: `click`, `python-dateutil`
+- **Pattern Matching**: Regex for natural language parsing.
+- **File Operations**: `os.rename` for atomic file renaming.
 
 ## Limitations
-- Currently supports English-only queries.
-- Date parsing is limited to `today` and `yesterday`.
+- Case-sensitive filename matching (use `--dry-run` to preview).
+- No support for recursive directory traversal (flat directory only).
 
 ## License
 MIT
